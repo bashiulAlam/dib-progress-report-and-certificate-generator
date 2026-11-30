@@ -23,6 +23,7 @@ import {
   Contact,
   Moon,
   BarChart2,
+  Upload,
 } from "lucide-react";
 import StudentReportCard from "@/components/StudentReportCard";
 import { calculateStudentTotal } from "@/lib/utils";
@@ -32,6 +33,7 @@ import IdCardModal from "@/components/IdCardModal";
 import ProductiveRamadanView from "@/components/ramadan/ProductiveRamadanView";
 import ExamQuestionModal from "@/components/ExamQuestionModal";
 import { QuestionSheetPrintable } from "@/components/QuestionSheetPrintable";
+import ImportStudentsModal, { ImportedStudent } from "@/components/ImportStudentsModal";
 
 const DRAFT_STORAGE_KEY = "progress_report_unsaved_session";
 const ACTIVE_FILE_KEY = "progress_report_active_file";
@@ -92,6 +94,7 @@ export default function HomeSPA() {
   const [selectedLevelId, setSelectedLevelId] = useState<string>("ALL");
   const [selectedSubLevelId, setSelectedSubLevelId] = useState<string>("ALL");
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // exam print sheet state
   const [activePrintSheet, setActivePrintSheet] = useState<ExamQuestionSheet | null>(null);
@@ -419,6 +422,41 @@ export default function HomeSPA() {
     setValidationError(null);
   };
 
+  const handleImportedStudents = (importedStudents: ImportedStudent[]) => {
+    if (!config) return;
+
+    const importedScores = importedStudents.map((student) => {
+      const levelConfig = config.levels.find((level) => level.id === student.level);
+      const newStudent: StudentScore = {
+        studentId: `std_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        firstName: student.firstName,
+        familyName: student.familyName,
+        level: student.level,
+        subLevel: student.subLevel,
+        scores: {},
+        syllabi: {},
+        totalScore: 0,
+        maxPossibleScore: 0,
+      };
+
+      const totals = calculateStudentTotal(newStudent, levelConfig, config);
+      newStudent.totalScore = totals.totalScore;
+      newStudent.maxPossibleScore = totals.maxPossibleScore;
+      newStudent.academicPercent = totals.academicPercent;
+      newStudent.classPerformancePercent = totals.classPerformancePercent;
+      return newStudent;
+    });
+
+    const updatedSession = {
+      ...session,
+      students: [...(Array.isArray(session.students) ? session.students : []), ...importedScores],
+    };
+
+    setSession(updatedSession);
+    const fileName = getFileNameFromTerm(updatedSession.term);
+    if (fileName) void saveSessionToFile(updatedSession, fileName);
+  };
+
   if (loading || !config) return <div className="p-8 font-medium">Loading Application...</div>;
 
   const currentStudents = Array.isArray(session?.students) ? session.students : [];
@@ -630,6 +668,12 @@ export default function HomeSPA() {
                 className="flex items-center gap-1 bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 font-medium cursor-pointer"
               >
                 <UserPlus size={16} /> Add Student Result
+              </button>
+              <button
+                onClick={() => setShowImportModal(true)}
+                className="flex items-center gap-1.5 rounded border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+              >
+                <Upload size={16} /> Import CSV/XLSX
               </button>
             </div>
 
@@ -1189,6 +1233,14 @@ export default function HomeSPA() {
           </div>,
           document.body
         )}
+
+      {/* Import Students Modal */}
+      <ImportStudentsModal
+        config={config}
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onImport={handleImportedStudents}
+      />
     </div>
   );
 }
